@@ -1,0 +1,59 @@
+# Builds a pull request: compilation and tests.
+#
+# The project depends only on released versions of Silverpeas and of its parent POM: it is built
+# alone, without any artifact of a pull request of another project.
+name: PR build
+
+on:
+  pull_request:
+
+concurrency:
+  group: pr-build-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    container:
+      image: silverpeas/silverbuild:latest
+      # the workspace mounted by the runner isn't writable by the silverbuild user of the image
+      options: --user root
+    env:
+      # the runner sets HOME to /github/home: the Maven settings of the image have to be given
+      MAVEN_ARGS: --batch-mode --no-transfer-progress --settings /home/silverbuild/.m2/settings.xml
+      # Maven takes the home directory of the user (root) from the system, not from HOME
+      MAVEN_LOCAL_REPOSITORY: /root/.m2/repository
+    steps:
+      - uses: actions/checkout@v4
+
+      # the key is computed before the build: at the end of the job, the files written by root in
+      # the workspace can't be hashed by the runner any more, which then fails to save the cache
+      - name: Compute the key of the local Maven repository cache
+        id: cache-key
+        run: echo "key=maven-${{ hashFiles('**/pom.xml') }}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the local Maven repository
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.MAVEN_LOCAL_REPOSITORY }}
+          key: ${{ steps.cache-key.outputs.key }}
+          restore-keys: maven-
+
+      - name: Build and test
+        run: mvn -U clean install -Pdeployment -Djava.awt.headless=true -Dcontext=ci
+
+      - name: Keep the test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: '**/target/surefire-reports/'
+          retention-days: 14
