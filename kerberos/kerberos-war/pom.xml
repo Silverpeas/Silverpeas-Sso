@@ -11,7 +11,16 @@
   <artifactId>silverpeas-sso-kerberos-war</artifactId>
   <packaging>war</packaging>
   <name>Silverpeas - SPNEGO/Kerberos SSO Authentication Web Application</name>
-  
+
+  <dependencies>
+    <!-- Jakarta SOAP with Attachments isn't anymore part of the Jakarta EE 11 platform, but it is
+         still provided by Wildfly -->
+    <dependency>
+      <groupId>jakarta.xml.soap</groupId>
+      <artifactId>jakarta.xml.soap-api</artifactId>
+    </dependency>
+  </dependencies>
+
   <build>
     <plugins>
       <plugin>
